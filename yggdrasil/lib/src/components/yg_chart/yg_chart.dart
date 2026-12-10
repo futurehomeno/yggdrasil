@@ -9,6 +9,7 @@ import 'package:yggdrasil/src/components/yg_chart/widgets/yg_chart_legend.dart';
 import 'package:yggdrasil/src/components/yg_chart/yg_chart_colors.dart';
 import 'package:yggdrasil/src/components/yg_chart/yg_chart_data_manager.dart';
 import 'package:yggdrasil/src/components/yg_chart/yg_chart_painter.dart';
+import 'package:yggdrasil/src/components/yg_chart/yg_chart_threshold_zones.dart';
 import 'package:yggdrasil/src/theme/_theme.dart';
 import 'package:yggdrasil/src/theme/tokens/extensions/_extensions.dart';
 import 'package:yggdrasil/src/utils/_utils.dart';
@@ -642,6 +643,17 @@ class _YgChartState extends State<YgChart> with TickerProviderStateMixin {
           'not provide band bounds.',
         );
       }
+
+      assert(
+        series.thresholds.isEmpty || series.type.supportsThresholds,
+        'YgChart series "${series.id}" of type ${series.type.name} does not '
+        'support thresholds.',
+      );
+      assert(
+        YgChartThresholdZones.areAscending(series.thresholds),
+        'The thresholds of YgChart series "${series.id}" must be ordered by '
+        'strictly ascending value.',
+      );
 
       final String? axisUnit = unitPerAxis[series.axis];
       assert(

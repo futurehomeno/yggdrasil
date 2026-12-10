@@ -33,4 +33,8 @@ enum YgChartSeriesType {
   /// Whether series of this type keep their axis anchored at the zero line
   /// instead of letting it zoom in on the data.
   bool get anchorsAtZero => this == bar || this == steppedArea;
+
+  /// Whether series of this type can be colored per value zone, see
+  /// [YgChartSeries.thresholds].
+  bool get supportsThresholds => this == line || this == steppedArea;
 }

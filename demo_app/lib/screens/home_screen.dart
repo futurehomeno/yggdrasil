@@ -277,6 +277,16 @@ class HomeScreen extends StatelessWidget {
                       trailingWidgets: const <YgIcon>[YgIcon(YgIcons.caretRight)],
                     ),
                     YgListTile(
+                      title: 'Statistics - LiveChart',
+                      onTap: () => sl<YgRouter>().push(LiveChartScreen.route()),
+                      trailingWidgets: const <YgIcon>[YgIcon(YgIcons.caretRight)],
+                    ),
+                    YgListTile(
+                      title: 'Statistics - StackedBar',
+                      onTap: () => sl<YgRouter>().push(StackedBarScreen.route()),
+                      trailingWidgets: const <YgIcon>[YgIcon(YgIcons.caretRight)],
+                    ),
+                    YgListTile(
                       title: 'Statistics - StateTimeline',
                       onTap: () => sl<YgRouter>().push(StateTimelineScreen.route()),
                       trailingWidgets: const <YgIcon>[YgIcon(YgIcons.caretRight)],

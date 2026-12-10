@@ -707,4 +707,79 @@ void main() {
 
     expect(find.text('Consumption'), findsNothing);
   });
+
+  group('thresholds', () {
+    const List<YgChartThreshold> thresholds = <YgChartThreshold>[
+      YgChartThreshold(value: 1.0, color: Color(0xffeec709)),
+      YgChartThreshold(value: 2.0, color: Color(0xffe68913)),
+    ];
+
+    YgChartSeries seriesOf(YgChartSeriesType type, {List<YgChartThreshold> thresholds = thresholds}) {
+      final bool isBand = type == YgChartSeriesType.band;
+
+      return YgChartSeries(
+        id: type.name,
+        label: type.name,
+        values: const <double>[0.5, 1.5, 1.0, 2.5],
+        lowerValues: isBand ? const <double>[0.0, 1.0, 0.5, 2.0] : null,
+        upperValues: isBand ? const <double>[1.0, 2.0, 1.5, 3.0] : null,
+        unit: 'kW',
+        type: type,
+        thresholds: thresholds,
+      );
+    }
+
+    testWidgets('line and stepped area series render with thresholds', (WidgetTester tester) async {
+      await pumpChart(
+        tester,
+        YgChart(
+          xLabels: xLabels,
+          series: <YgChartSeries>[
+            seriesOf(YgChartSeriesType.steppedArea),
+            seriesOf(YgChartSeriesType.line),
+          ],
+        ),
+      );
+
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('thresholds on a bar series trigger an assertion', (WidgetTester tester) async {
+      await pumpChart(
+        tester,
+        YgChart(
+          xLabels: xLabels,
+          series: <YgChartSeries>[seriesOf(YgChartSeriesType.bar)],
+        ),
+      );
+
+      expect(tester.takeException(), isAssertionError);
+    });
+
+    testWidgets('thresholds on a band series trigger an assertion', (WidgetTester tester) async {
+      await pumpChart(
+        tester,
+        YgChart(
+          xLabels: xLabels,
+          series: <YgChartSeries>[seriesOf(YgChartSeriesType.band)],
+        ),
+      );
+
+      expect(tester.takeException(), isAssertionError);
+    });
+
+    testWidgets('thresholds out of order trigger an assertion', (WidgetTester tester) async {
+      await pumpChart(
+        tester,
+        YgChart(
+          xLabels: xLabels,
+          series: <YgChartSeries>[
+            seriesOf(YgChartSeriesType.line, thresholds: thresholds.reversed.toList()),
+          ],
+        ),
+      );
+
+      expect(tester.takeException(), isAssertionError);
+    });
+  });
 }

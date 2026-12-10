@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:yggdrasil/src/components/yg_chart/enums/_enums.dart';
+import 'package:yggdrasil/src/components/yg_chart/models/yg_chart_threshold.dart';
 
 /// A single data series rendered in a [YgChart].
 class YgChartSeries {
@@ -13,6 +14,7 @@ class YgChartSeries {
     this.color,
     this.lowerValues,
     this.upperValues,
+    this.thresholds = const <YgChartThreshold>[],
   });
 
   /// Unique identifier of the series.
@@ -66,6 +68,14 @@ class YgChartSeries {
   /// See [lowerValues].
   final List<double>? upperValues;
 
+  /// Values from which the series is drawn in a different color, ordered
+  /// by ascending value, see [YgChartThreshold].
+  ///
+  /// Below the lowest threshold the series keeps its own [color], which is
+  /// also the color of its legend marker. Only supported for series types
+  /// with [YgChartSeriesType.supportsThresholds]. Empty by default.
+  final List<YgChartThreshold> thresholds;
+
   /// Copy of this series with the given fields replaced.
   YgChartSeries copyWith({
     Color? color,
@@ -80,6 +90,7 @@ class YgChartSeries {
       color: color ?? this.color,
       lowerValues: lowerValues,
       upperValues: upperValues,
+      thresholds: thresholds,
     );
   }
 }

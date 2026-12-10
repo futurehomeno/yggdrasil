@@ -41,7 +41,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.byType(YgChart), findsNWidgets(6));
+    expect(find.byType(YgChart), findsNWidgets(7));
 
     // Switch the size of the first chart.
     await tapClearOfHeader(tester, find.text('large'));
