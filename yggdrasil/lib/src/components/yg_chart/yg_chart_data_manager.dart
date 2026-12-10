@@ -3,6 +3,7 @@ import 'dart:ui' show lerpDouble;
 
 import 'package:yggdrasil/src/components/yg_chart/enums/_enums.dart';
 import 'package:yggdrasil/src/components/yg_chart/models/_models.dart';
+import 'package:yggdrasil/src/components/yg_chart/yg_chart_axis_math.dart';
 
 /// Tracks the values and axis ranges shown on a [YgChart] so that changes to
 /// both can be animated.
@@ -19,8 +20,6 @@ import 'package:yggdrasil/src/components/yg_chart/models/_models.dart';
 /// following the largest intermediate value.
 class YgChartDataManager {
   YgChartDataManager();
-
-  static const int _maxPrecision = 3;
 
   // Timing of a staged animation, as fractions of the total duration. When a
   // line series is toggled, running the fade and the axis rescale at the
@@ -386,8 +385,8 @@ class YgChartDataManager {
     // zero lines are drawn on the same height. Floating axes do not show a
     // zero line, so they are excluded.
     int negativeIntervals = math.max(
-      leftFloats ? 0 : _negativeIntervalsFor(leftRawMin, leftRawMax, intervals),
-      rightFloats ? 0 : _negativeIntervalsFor(rightRawMin, rightRawMax, intervals),
+      leftFloats ? 0 : YgChartAxisMath.negativeIntervalsFor(leftRawMin, leftRawMax, intervals),
+      rightFloats ? 0 : YgChartAxisMath.negativeIntervalsFor(rightRawMin, rightRawMax, intervals),
     );
     if ((!leftFloats && leftRawMax > 0.0) || (!rightFloats && rightRawMax > 0.0)) {
       // Keep room for positive values even when the other axis only has
@@ -499,20 +498,6 @@ class YgChartDataManager {
     return (rawMin, rawMax, anchorsAtZero);
   }
 
-  int _negativeIntervalsFor(double rawMin, double rawMax, int intervals) {
-    if (rawMin >= 0.0) {
-      return 0;
-    }
-    if (rawMax <= 0.0) {
-      return intervals;
-    }
-
-    final double negativeFraction = -rawMin / (rawMax - rawMin);
-    final int negativeIntervals = (negativeFraction * intervals).ceil();
-
-    return math.min(intervals, math.max(1, negativeIntervals));
-  }
-
   bool _retargetAxis({
     required _YgChartAxisState axis,
     required double rawMin,
@@ -530,13 +515,13 @@ class YgChartDataManager {
       requiredStep = math.max(requiredStep, -rawMin / negativeIntervals);
     }
 
-    final double step = requiredStep > 0.0 ? _niceStepFor(requiredStep) : 1.0;
+    final double step = requiredStep > 0.0 ? YgChartAxisMath.niceStepFor(requiredStep) : 1.0;
 
     return _applyAxisTarget(
       axis: axis,
       finalMin: -negativeIntervals * step,
       finalMax: positiveIntervals * step,
-      precision: _precisionFor(step),
+      precision: YgChartAxisMath.precisionFor(step),
     );
   }
 
@@ -582,18 +567,18 @@ class YgChartDataManager {
         axis: axis,
         finalMin: snappedMin,
         finalMax: snappedMax,
-        precision: _precisionFor((snappedMax - snappedMin) / intervals),
+        precision: YgChartAxisMath.precisionFor((snappedMax - snappedMin) / intervals),
       );
     }
 
-    double step = _niceStepFor((paddedMax - paddedMin) / intervals);
+    double step = YgChartAxisMath.niceStepFor((paddedMax - paddedMin) / intervals);
     double finalMin = (paddedMin / step).floorToDouble() * step;
     // Every nice step is at least 25% larger, so a handful of iterations
     // always suffices; the bound only guards against numerical edge cases.
     for (int attempt = 0; attempt < 64 && finalMin + intervals * step < paddedMax; attempt++) {
       // Flooring the min pushed the top of the range below the data, grow
       // one nice step at a time so the range stays as tight as possible.
-      step = _nextNiceStep(step);
+      step = YgChartAxisMath.nextNiceStep(step);
       finalMin = (paddedMin / step).floorToDouble() * step;
     }
 
@@ -607,7 +592,7 @@ class YgChartDataManager {
       axis: axis,
       finalMin: finalMin,
       finalMax: finalMin + intervals * step,
-      precision: _precisionFor(step),
+      precision: YgChartAxisMath.precisionFor(step),
     );
   }
 
@@ -631,63 +616,6 @@ class YgChartDataManager {
     axis.precision = precision;
 
     return true;
-  }
-
-  /// Rounds [roughStep] up to a 1 / 2 / 2.5 / 5 multiple of a power of ten,
-  /// so the axis labels end up as round numbers.
-  double _niceStepFor(double roughStep) {
-    final double magnitude = math.pow(10.0, (math.log(roughStep) / math.ln10).floorToDouble()).toDouble();
-    final double normalized = roughStep / magnitude;
-
-    final double niceNormalized;
-    if (normalized <= 1.0) {
-      niceNormalized = 1.0;
-    } else if (normalized <= 2.0) {
-      niceNormalized = 2.0;
-    } else if (normalized <= 2.5) {
-      niceNormalized = 2.5;
-    } else if (normalized <= 5.0) {
-      niceNormalized = 5.0;
-    } else {
-      niceNormalized = 10.0;
-    }
-
-    return niceNormalized * magnitude;
-  }
-
-  /// The next nice step strictly larger than [step].
-  ///
-  /// Climbs the same 1 / 2 / 2.5 / 5 ladder as [_niceStepFor] one rung at a
-  /// time, so a range that barely does not fit is not blown up further than
-  /// necessary.
-  double _nextNiceStep(double step) {
-    final double magnitude = math.pow(10.0, (math.log(step) / math.ln10).floorToDouble()).toDouble();
-    final double normalized = step / magnitude;
-
-    if (normalized < 2.0) {
-      return 2.0 * magnitude;
-    }
-    if (normalized < 2.5) {
-      return 2.5 * magnitude;
-    }
-    if (normalized < 5.0) {
-      return 5.0 * magnitude;
-    }
-
-    return 10.0 * magnitude;
-  }
-
-  /// Smallest amount of decimals that renders multiples of [step] exactly.
-  int _precisionFor(double step) {
-    double scaled = step;
-    for (int precision = 0; precision < _maxPrecision; precision++) {
-      if ((scaled - scaled.roundToDouble()).abs() < 0.000001) {
-        return precision;
-      }
-      scaled *= 10.0;
-    }
-
-    return _maxPrecision;
   }
 
   void _applyToAxis(_YgChartAxisState axis, double t) {

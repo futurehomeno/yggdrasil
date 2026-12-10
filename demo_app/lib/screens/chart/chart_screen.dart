@@ -203,6 +203,41 @@ class _ChartScreenState extends State<ChartScreen> {
               ],
             ),
             YgSection(
+              title: 'Threshold zones (stepped area and line)',
+              subtitle: 'Each series changes color from 3 kW / 23 °C and again from 5 kW / 25 °C.',
+              child: YgChart(
+                size: YgChartSize.small,
+                xLabels: _hourLabels,
+                series: <YgChartSeries>[
+                  YgChartSeries(
+                    id: 'power',
+                    label: 'Power',
+                    values: const <double>[0.4, 0.6, 3.5, 6.2, 4.8, 2.1, 5.6, 0.5],
+                    unit: 'kW',
+                    type: YgChartSeriesType.steppedArea,
+                    color: context.tokens.colors.borderSuccessDefault,
+                    thresholds: <YgChartThreshold>[
+                      YgChartThreshold(value: 3.0, color: context.tokens.colors.borderWarningDefault),
+                      YgChartThreshold(value: 5.0, color: context.tokens.colors.borderCriticalDefault),
+                    ],
+                  ),
+                  YgChartSeries(
+                    id: 'temperature',
+                    label: 'Temperature',
+                    values: const <double>[19.5, 20.5, 22.0, 24.5, 26.0, 23.5, 21.0, 20.0],
+                    unit: '°C',
+                    type: YgChartSeriesType.line,
+                    axis: YgChartAxis.right,
+                    color: context.tokens.colors.interactiveHighlightDefault,
+                    thresholds: <YgChartThreshold>[
+                      YgChartThreshold(value: 23.0, color: context.tokens.colors.borderWarningDefault),
+                      YgChartThreshold(value: 25.0, color: context.tokens.colors.borderCriticalDefault),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            YgSection(
               title: 'Automatic color assignment (tap legend to toggle)',
               child: YgChart(
                 size: YgChartSize.large,

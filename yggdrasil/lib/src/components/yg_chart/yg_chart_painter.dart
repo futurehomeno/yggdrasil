@@ -5,8 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:path_drawing/path_drawing.dart';
 import 'package:yggdrasil/src/components/yg_chart/enums/_enums.dart';
 import 'package:yggdrasil/src/components/yg_chart/models/_models.dart';
+import 'package:yggdrasil/src/components/yg_chart/yg_chart_axis_math.dart';
 import 'package:yggdrasil/src/components/yg_chart/yg_chart_colors.dart';
 import 'package:yggdrasil/src/components/yg_chart/yg_chart_data_manager.dart';
+import 'package:yggdrasil/src/components/yg_chart/yg_chart_threshold_zones.dart';
 import 'package:yggdrasil/src/theme/_theme.dart';
 
 /// Paints the grid, axis labels, bars, lines and bands of a [YgChart].
@@ -531,34 +533,44 @@ class YgChartPainter extends CustomPainter {
       }
 
       final List<double> values = dataManager.currentValuesOf(series.id);
-      final Color color = series.color ?? baselineColor;
-      fillPaint.color = color.withValues(alpha: color.a * YgChartColors.areaFillOpacity * opacity);
-      linePaint.color = _fadedColor(color, opacity);
-
       final double baselineY = _yFor(0.0, series.axis, plotRect);
 
-      // NaN values split the series into independently drawn runs.
-      int runStart = -1;
-      for (int i = 0; i <= dataManager.valueCount; i++) {
-        final bool valid = i < dataManager.valueCount && !values[i].isNaN;
-        if (valid && runStart < 0) {
-          runStart = i;
-        } else if (!valid && runStart >= 0) {
-          _paintSteppedAreaRun(
-            canvas: canvas,
-            plotRect: plotRect,
-            slotWidth: slotWidth,
-            values: values,
-            axis: series.axis,
-            from: runStart,
-            to: i - 1,
-            baselineY: baselineY,
-            fillPaint: fillPaint,
-            linePaint: linePaint,
-          );
-          runStart = -1;
-        }
-      }
+      // Without thresholds this paints the series once in its own color,
+      // with thresholds once per value zone in the color of that zone.
+      YgChartThresholdZones.paint(
+        canvas,
+        bounds: plotRect,
+        thresholds: series.thresholds,
+        baseColor: series.color ?? baselineColor,
+        yOf: (double value) => _yFor(value, series.axis, plotRect),
+        paintZone: (Color color) {
+          fillPaint.color = color.withValues(alpha: color.a * YgChartColors.areaFillOpacity * opacity);
+          linePaint.color = _fadedColor(color, opacity);
+
+          // NaN values split the series into independently drawn runs.
+          int runStart = -1;
+          for (int i = 0; i <= dataManager.valueCount; i++) {
+            final bool valid = i < dataManager.valueCount && !values[i].isNaN;
+            if (valid && runStart < 0) {
+              runStart = i;
+            } else if (!valid && runStart >= 0) {
+              _paintSteppedAreaRun(
+                canvas: canvas,
+                plotRect: plotRect,
+                slotWidth: slotWidth,
+                values: values,
+                axis: series.axis,
+                from: runStart,
+                to: i - 1,
+                baselineY: baselineY,
+                fillPaint: fillPaint,
+                linePaint: linePaint,
+              );
+              runStart = -1;
+            }
+          }
+        },
+      );
     }
   }
 
@@ -707,36 +719,47 @@ class YgChartPainter extends CustomPainter {
       }
 
       final List<double> values = dataManager.currentValuesOf(series.id);
-      final Color lineColor = series.color ?? baselineColor;
       final Paint linePaint = Paint()
-        ..color = _fadedColor(lineColor, opacity)
         ..strokeWidth = _lineWidth
         ..style = PaintingStyle.stroke
         ..strokeJoin = StrokeJoin.round
         ..strokeCap = StrokeCap.round;
 
-      // NaN values are gaps; every gap-free run is drawn as its own path
-      // instead of connecting the points on either side of a gap.
-      List<Offset> runPoints = <Offset>[];
-      for (int i = 0; i <= dataManager.valueCount; i++) {
-        final bool valid = i < dataManager.valueCount && !values[i].isNaN;
-        if (valid) {
-          runPoints.add(
-            Offset(
-              plotRect.left + (i + 0.5) * slotWidth,
-              _yFor(values[i], series.axis, plotRect),
-            ),
-          );
-          continue;
-        }
+      // Without thresholds this paints the series once in its own color,
+      // with thresholds once per value zone in the color of that zone.
+      YgChartThresholdZones.paint(
+        canvas,
+        bounds: plotRect,
+        thresholds: series.thresholds,
+        baseColor: series.color ?? baselineColor,
+        yOf: (double value) => _yFor(value, series.axis, plotRect),
+        paintZone: (Color color) {
+          linePaint.color = _fadedColor(color, opacity);
 
-        if (runPoints.isEmpty) {
-          continue;
-        }
+          // NaN values are gaps; every gap-free run is drawn as its own
+          // path instead of connecting the points on either side of a gap.
+          List<Offset> runPoints = <Offset>[];
+          for (int i = 0; i <= dataManager.valueCount; i++) {
+            final bool valid = i < dataManager.valueCount && !values[i].isNaN;
+            if (valid) {
+              runPoints.add(
+                Offset(
+                  plotRect.left + (i + 0.5) * slotWidth,
+                  _yFor(values[i], series.axis, plotRect),
+                ),
+              );
+              continue;
+            }
 
-        _paintLineRun(canvas, runPoints, linePaint);
-        runPoints = <Offset>[];
-      }
+            if (runPoints.isEmpty) {
+              continue;
+            }
+
+            _paintLineRun(canvas, runPoints, linePaint);
+            runPoints = <Offset>[];
+          }
+        },
+      );
     }
   }
 
@@ -971,14 +994,7 @@ class YgChartPainter extends CustomPainter {
     final int precision = previous ? dataManager.previousPrecisionOf(axis) : dataManager.precisionOf(axis);
     final double value = minValue + fraction * (maxValue - minValue);
 
-    return _formatAxisValue(value, precision);
-  }
-
-  static String _formatAxisValue(double value, int precision) {
-    // Avoid rendering '-0' for negative zero and rounding residue.
-    final double safeValue = value.abs() < 0.000000001 ? 0.0 : value;
-
-    return safeValue.toStringAsFixed(precision);
+    return YgChartAxisMath.formatValue(value, precision);
   }
 
   double _yFor(double value, YgChartAxis axis, Rect plotRect) {
