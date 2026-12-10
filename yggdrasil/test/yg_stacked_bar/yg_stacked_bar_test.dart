@@ -569,6 +569,19 @@ void main() {
         expect(rectsOf(tester)[1].$1.right, 90.0);
       });
 
+      testWidgets('ends a running ping when animations get disabled', (WidgetTester tester) async {
+        await pumpBar(tester, liveBar(value: 40.0, pingId: 1));
+        await pumpBar(tester, liveBar(value: 45.0, pingId: 2), settle: false);
+        await tester.pump();
+        await tester.pump(pingStep);
+        expect(ringsOf(tester), isNotEmpty);
+
+        await pumpBar(tester, liveBar(value: 45.0, pingId: 2), settle: false, disableAnimations: true);
+
+        expect(ringsOf(tester), isEmpty);
+        expect(painterOf(tester).pings.isRunning, isFalse);
+      });
+
       testWidgets('can be removed while a ping is running', (WidgetTester tester) async {
         await pumpBar(tester, liveBar(value: 40.0, pingId: 1));
         await pumpBar(tester, liveBar(value: 45.0, pingId: 2), settle: false);

@@ -101,18 +101,101 @@ void main() {
       expect(scene.windowEndMilliseconds, millisecondsAt(114));
     });
 
-    test('a history change during a ping is applied in place', () {
+    test('a history change during an arrival leaves the arrival on its way', () {
       final YgLiveChartScene scene = YgLiveChartScene();
       final YgLiveChartController controller = buildController();
       sync(scene, controller);
       controller.add(power, pointAt(87, 4.0));
       sync(scene, controller);
+      scene.now = YgLiveChartScene.arrivalDuration ~/ 2;
+      final double valueMidWay = scene.headOf(power)!.value;
+      final double windowEndMidWay = scene.windowEndMilliseconds!;
 
       controller.setHistory(power, <YgLiveChartPoint>[pointAt(0, 1.5), pointAt(60, 2.5)]);
       sync(scene, controller);
 
+      expect(scene.headOf(power)?.value, valueMidWay);
+      expect(scene.windowEndMilliseconds, windowEndMidWay);
+      expect(scene.pingElapsedOf(power), YgLiveChartScene.arrivalDuration ~/ 2);
+
+      scene.now = YgLiveChartScene.arrivalDuration;
       expect(scene.windowEndMilliseconds, millisecondsAt(87));
       expect(scene.headOf(power)?.value, 4.0);
+    });
+
+    test('a history reaching past the arriving reading is applied in place', () {
+      final YgLiveChartScene scene = YgLiveChartScene();
+      final YgLiveChartController controller = buildController();
+      sync(scene, controller);
+      controller.add(power, pointAt(87, 4.0));
+      sync(scene, controller);
+      scene.now = YgLiveChartScene.arrivalDuration ~/ 2;
+
+      controller.setHistory(power, <YgLiveChartPoint>[pointAt(60, 2.0), pointAt(100, 3.0)]);
+      sync(scene, controller);
+
+      expect(scene.windowEndMilliseconds, millisecondsAt(100));
+      expect(scene.headOf(power)?.value, 3.0);
+      expect(scene.headOf(power)?.timeMilliseconds, millisecondsAt(100));
+    });
+
+    test('a sync without changes, as after a rebuild, does not cut an arrival short', () {
+      final YgLiveChartScene scene = YgLiveChartScene();
+      final YgLiveChartController controller = buildController();
+      sync(scene, controller);
+      controller.add(power, pointAt(87, 7.0));
+      sync(scene, controller);
+      scene.now = YgLiveChartScene.arrivalDuration ~/ 2;
+      final double valueMidWay = scene.headOf(power)!.value;
+      final double windowEndMidWay = scene.windowEndMilliseconds!;
+      final double axisMaxMidWay = scene.axisMax;
+
+      sync(scene, controller);
+
+      expect(scene.isAnimating, isTrue);
+      expect(scene.headOf(power)?.value, valueMidWay);
+      expect(scene.windowEndMilliseconds, windowEndMidWay);
+      expect(scene.axisMax, axisMaxMidWay);
+      expect(scene.pingElapsedOf(power), YgLiveChartScene.arrivalDuration ~/ 2);
+
+      scene.now = YgLiveChartScene.arrivalDuration;
+      expect(scene.windowEndMilliseconds, millisecondsAt(87));
+      expect(scene.headOf(power)?.value, 7.0);
+    });
+
+    test('disabling animations ends everything still moving right away', () {
+      final YgLiveChartScene scene = YgLiveChartScene();
+      final YgLiveChartController controller = buildController();
+      sync(scene, controller);
+      controller.add(power, pointAt(87, 7.0));
+      sync(scene, controller);
+      scene.now = YgLiveChartScene.arrivalDuration ~/ 2;
+
+      sync(scene, controller, animate: false);
+
+      expect(scene.isAnimating, isFalse);
+      expect(scene.windowEndMilliseconds, millisecondsAt(87));
+      expect(scene.headOf(power)?.value, 7.0);
+      expect(scene.pingElapsedOf(power), isNull);
+      expect(scene.axisMax, 7.5);
+      expect(scene.axisProgress, 1.0);
+      // The labels no longer cross-fade from the previous range.
+      expect(scene.previousAxisMax, 7.5);
+    });
+
+    test('after a reset the readings of another controller are shown in place', () {
+      final YgLiveChartScene scene = YgLiveChartScene();
+      sync(scene, buildController());
+
+      final YgLiveChartController other = buildController()..add(power, pointAt(87, 7.0));
+      scene.reset();
+      sync(scene, other);
+
+      expect(scene.isAnimating, isFalse);
+      expect(scene.pingElapsedOf(power), isNull);
+      expect(scene.windowEndMilliseconds, millisecondsAt(87));
+      expect(scene.headOf(power)?.value, 7.0);
+      expect(scene.axisMax, 7.5);
     });
 
     test('nothing moves or pings when animations are disabled', () {
@@ -192,6 +275,40 @@ void main() {
 
       expect(scene.finalAxisMin, -2.0);
       expect(scene.finalAxisMax, 4.0);
+    });
+
+    test('the value axis fits where the line enters the window, not the reading before it', () {
+      final YgLiveChartScene scene = YgLiveChartScene();
+      // The window runs from 100 to 400 seconds; the line enters it on its
+      // way from 10 down to 0, at 7.5.
+      final YgLiveChartController controller = YgLiveChartController(window: const Duration(minutes: 5))
+        ..setHistory(power, <YgLiveChartPoint>[pointAt(0, 10.0), pointAt(400, 0.0)]);
+
+      sync(scene, controller);
+
+      expect(scene.finalAxisMax, 7.5);
+    });
+
+    test('a series whose readings all slid out of the window does not scale the value axis', () {
+      const String solar = 'solar';
+      final YgLiveChartScene scene = YgLiveChartScene();
+      // Solar stopped reporting long before the window, which runs from
+      // 160 to 460 seconds; its last reading is kept but not shown.
+      final YgLiveChartController controller = YgLiveChartController(window: const Duration(minutes: 5))
+        ..setHistory(solar, <YgLiveChartPoint>[pointAt(0, 100.0)])
+        ..setHistory(power, <YgLiveChartPoint>[pointAt(400, 1.0), pointAt(460, 2.0)]);
+
+      scene.sync(
+        controller: controller,
+        series: const <YgLiveChartSeries>[
+          YgLiveChartSeries(id: power, unit: 'kW'),
+          YgLiveChartSeries(id: solar, unit: 'kW'),
+        ],
+        tickCount: 4,
+        animate: true,
+      );
+
+      expect(scene.finalAxisMax, 3.0);
     });
 
     test('a removed series stops being tracked', () {

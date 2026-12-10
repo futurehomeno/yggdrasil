@@ -36,6 +36,11 @@ class YgStackedBar extends StatefulWidget with StatefulWidgetDebugMixin {
   ///
   /// Each segment starts where the one before it ends. What reaches past
   /// [max] is not shown.
+  ///
+  /// Between builds the segments are told apart by their place in the
+  /// list, so keep every segment with a [YgStackedBarSegment.pingId] in
+  /// its place: moved to the place of another live segment, it is marked
+  /// as if it just received a new value.
   final List<YgStackedBarSegment> segments;
 
   /// The value the full width of the bar stands for, in the unit of the
@@ -74,6 +79,12 @@ class _YgStackedBarState extends State<YgStackedBar> with SingleTickerProviderSt
   void didChangeDependencies() {
     super.didChangeDependencies();
     _animationsDisabled = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+
+    // Nothing pings for users who disabled animations, also not what was
+    // still running when they did.
+    if (_animationsDisabled) {
+      _pings.stopWhere((_) => true);
+    }
   }
 
   @override

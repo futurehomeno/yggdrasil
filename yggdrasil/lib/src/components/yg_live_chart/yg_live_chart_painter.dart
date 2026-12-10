@@ -519,9 +519,16 @@ class YgLiveChartPainter extends CustomPainter {
       _layoutText(timeLabelBuilder(start)).width,
       _layoutText(timeLabelBuilder(end)).width,
     );
+    final double minStepWidth = labelWidth + _timeLabelSpacing;
     final Duration step = _timeLabelSteps.firstWhere(
-      (Duration step) => step.inMilliseconds * pixelsPerMillisecond >= labelWidth + _timeLabelSpacing,
-      orElse: () => _timeLabelSteps.last,
+      (Duration step) => step.inMilliseconds * pixelsPerMillisecond >= minStepWidth,
+      // A window too long for even the longest step is labelled every so
+      // many of them, so the labels still keep apart.
+      orElse: () {
+        final Duration longest = _timeLabelSteps.last;
+
+        return longest * (minStepWidth / (longest.inMilliseconds * pixelsPerMillisecond)).ceil();
+      },
     );
 
     // Steps are counted from local midnight, so the labels land on round

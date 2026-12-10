@@ -13,6 +13,7 @@ class YgChartAxisMath {
   /// Rounds [roughStep] up to a 1 / 2 / 2.5 / 5 multiple of a power of ten,
   /// so the axis labels end up as round numbers.
   static double niceStepFor(double roughStep) {
+    assert(roughStep > 0.0, 'A nice step can only be found for a positive step, got $roughStep.');
     final double magnitude = math.pow(10.0, (math.log(roughStep) / math.ln10).floorToDouble()).toDouble();
     final double normalized = roughStep / magnitude;
 
@@ -38,6 +39,7 @@ class YgChartAxisMath {
   /// time, so a range that barely does not fit is not blown up further than
   /// necessary.
   static double nextNiceStep(double step) {
+    assert(step > 0.0, 'A next nice step can only be found for a positive step, got $step.');
     final double magnitude = math.pow(10.0, (math.log(step) / math.ln10).floorToDouble()).toDouble();
     final double normalized = step / magnitude;
 

@@ -178,6 +178,8 @@ class _YgLiveChartState extends State<YgLiveChart> with SingleTickerProviderStat
     if (oldWidget.controller != widget.controller) {
       oldWidget.controller.removeListener(_syncScene);
       widget.controller.addListener(_syncScene);
+      // The readings of the new controller did not just arrive.
+      _scene.reset();
     }
 
     if (widget.onScrub == null) {

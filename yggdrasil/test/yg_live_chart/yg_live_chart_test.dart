@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' show Paragraph;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -30,10 +31,13 @@ void main() {
     return controller;
   }
 
+  /// Builds [chart]. Without [settle] no time passes, so what starts
+  /// moving with this build is still moving afterwards.
   Future<void> pumpChart(
     WidgetTester tester,
     Widget chart, {
     bool disableAnimations = false,
+    bool settle = true,
   }) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -44,7 +48,9 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    if (settle) {
+      await tester.pumpAndSettle();
+    }
   }
 
   YgLiveChartPainter painterOf(WidgetTester tester) {
@@ -128,6 +134,52 @@ void main() {
     expect(scene.headOf(power)?.value, 1.4);
   });
 
+  testWidgets('a rebuild does not cut an arriving reading short', (WidgetTester tester) async {
+    final YgLiveChartController controller = buildController();
+    await pumpChart(tester, YgLiveChart(controller: controller, series: const <YgLiveChartSeries>[powerSeries]));
+    final YgLiveChartScene scene = painterOf(tester).scene;
+
+    controller.add(power, pointAt(327, 2.6));
+    await tester.pump();
+    await tester.pump(YgLiveChartScene.arrivalDuration ~/ 2);
+    final double valueMidWay = scene.headOf(power)!.value;
+    expect(valueMidWay, inExclusiveRange(2.0, 2.6));
+
+    // The parent rebuilds, for example to show the new reading as text.
+    await pumpChart(
+      tester,
+      YgLiveChart(controller: controller, series: const <YgLiveChartSeries>[powerSeries]),
+      settle: false,
+    );
+
+    expect(scene.headOf(power)?.value, valueMidWay);
+    expect(scene.pingElapsedOf(power), isNotNull);
+
+    await tester.pumpAndSettle();
+    expect(scene.headOf(power)?.value, 2.6);
+  });
+
+  testWidgets('disabling animations ends a running arrival and ping', (WidgetTester tester) async {
+    final YgLiveChartController controller = buildController();
+    await pumpChart(tester, YgLiveChart(controller: controller, series: const <YgLiveChartSeries>[powerSeries]));
+    final YgLiveChartScene scene = painterOf(tester).scene;
+
+    controller.add(power, pointAt(327, 2.6));
+    await tester.pump();
+    await tester.pump(YgLiveChartScene.arrivalDuration ~/ 2);
+
+    await pumpChart(
+      tester,
+      YgLiveChart(controller: controller, series: const <YgLiveChartSeries>[powerSeries]),
+      disableAnimations: true,
+      settle: false,
+    );
+
+    expect(scene.headOf(power)?.value, 2.6);
+    expect(scene.pingElapsedOf(power), isNull);
+    expect(scene.isAnimating, isFalse);
+  });
+
   testWidgets('disabled animations show the reading right away without a ping', (WidgetTester tester) async {
     final YgLiveChartController controller = buildController();
     await pumpChart(
@@ -171,14 +223,57 @@ void main() {
     }
   });
 
+  testWidgets('keeps the labels of a window longer than a day apart', (WidgetTester tester) async {
+    final YgLiveChartController controller = YgLiveChartController(window: const Duration(days: 30))
+      ..setHistory(power, <YgLiveChartPoint>[
+        for (int day = 0; day <= 30; day++) pointAt(day * Duration.secondsPerDay, 1.0 + day % 3),
+      ]);
+    addTearDown(controller.dispose);
+
+    await pumpChart(
+      tester,
+      YgLiveChart(
+        controller: controller,
+        series: const <YgLiveChartSeries>[powerSeries],
+        timeLabelBuilder: (DateTime time) => '${time.day}.${time.month}',
+      ),
+    );
+
+    // The time labels are the paragraphs on the bottom row of the chart.
+    final List<(Offset, double)> paragraphs = <(Offset, double)>[
+      for (final Invocation call in paintCallsOf(tester))
+        if (call.memberName == #drawParagraph)
+          (call.positionalArguments[1] as Offset, (call.positionalArguments[0] as Paragraph).longestLine),
+    ];
+    final double labelRowTop = paragraphs.map(((Offset, double) paragraph) => paragraph.$1.dy).reduce(math.max);
+    final List<(Offset, double)> timeLabels =
+        paragraphs.where(((Offset, double) paragraph) => paragraph.$1.dy == labelRowTop).toList()
+          ..sort(((Offset, double) a, (Offset, double) b) => a.$1.dx.compareTo(b.$1.dx));
+
+    expect(timeLabels.length, greaterThan(1));
+    for (int i = 1; i < timeLabels.length; i++) {
+      final (Offset previousOffset, double previousWidth) = timeLabels[i - 1];
+      expect(timeLabels[i].$1.dx, greaterThanOrEqualTo(previousOffset.dx + previousWidth));
+    }
+  });
+
   testWidgets('follows a replaced controller', (WidgetTester tester) async {
     final YgLiveChartController first = buildController();
     final YgLiveChartController second = buildController()..add(power, pointAt(327, 2.6));
 
     await pumpChart(tester, YgLiveChart(controller: first, series: const <YgLiveChartSeries>[powerSeries]));
-    await pumpChart(tester, YgLiveChart(controller: second, series: const <YgLiveChartSeries>[powerSeries]));
+    await pumpChart(
+      tester,
+      YgLiveChart(controller: second, series: const <YgLiveChartSeries>[powerSeries]),
+      settle: false,
+    );
     final YgLiveChartScene scene = painterOf(tester).scene;
+
+    // The readings of the new controller did not just arrive, so they are
+    // shown in place, without a ping.
     expect(scene.headOf(power)?.value, 2.6);
+    expect(scene.pingElapsedOf(power), isNull);
+    expect(scene.isAnimating, isFalse);
 
     // The chart no longer listens to the controller it was given first.
     first.add(power, pointAt(400, 9.0));

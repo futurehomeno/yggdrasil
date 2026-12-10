@@ -150,8 +150,10 @@ class YgLiveChartScene {
   ///
   /// A reading that arrived through [YgLiveChartController.add] since the
   /// last sync is animated to and pinged; every other change (history,
-  /// window, series) is applied in place. With [animate] false, for
-  /// example for users who disabled animations, nothing moves or pings.
+  /// window, series) is applied in place. A sync without changes, for
+  /// example after a rebuild, leaves what is moving on its way. With
+  /// [animate] false, for example for users who disabled animations,
+  /// nothing moves or pings, also not what was still running.
   void sync({
     required YgLiveChartController controller,
     required List<YgLiveChartSeries> series,
@@ -161,9 +163,15 @@ class YgLiveChartScene {
     _windowMilliseconds = _millisecondsOf(controller.window);
     _motions.removeWhere((String id, _) => !series.any((YgLiveChartSeries entry) => entry.id == id));
 
+    final DateTime? latestTime = controller.latestTime;
     bool anyArrival = false;
     double? dataMin;
     double? dataMax;
+
+    void fitValue(double value) {
+      dataMin = math.min(dataMin ?? value, value);
+      dataMax = math.max(dataMax ?? value, value);
+    }
 
     for (final YgLiveChartSeries entry in series) {
       final List<YgLiveChartPoint> points = controller.pointsOf(entry.id);
@@ -176,10 +184,21 @@ class YgLiveChartScene {
       motion.arrivals = arrivals;
       anyArrival = anyArrival || arrived;
 
-      for (final YgLiveChartPoint point in points) {
-        if (!point.value.isNaN) {
-          dataMin = math.min(dataMin ?? point.value, point.value);
-          dataMax = math.max(dataMax ?? point.value, point.value);
+      // The axis fits what the window shows of the line: the readings
+      // inside of it and where the line enters it from the reading kept
+      // before it. A series whose readings all slid out of the window
+      // shows nothing, so it does not count.
+      if (latestTime != null) {
+        final DateTime windowStart = latestTime.subtract(controller.window);
+        for (final YgLiveChartPoint point in points) {
+          if (!point.value.isNaN && !point.time.isBefore(windowStart)) {
+            fitValue(point.value);
+          }
+        }
+
+        final double? valueAtWindowStart = controller.valueAt(entry.id, windowStart);
+        if (valueAtWindowStart != null) {
+          fitValue(valueAtWindowStart);
         }
       }
 
@@ -193,16 +212,25 @@ class YgLiveChartScene {
         timeMilliseconds: newest.time.millisecondsSinceEpoch.toDouble(),
         value: newest.value,
         now: now,
-        animate: arrived,
+        arrived: arrived,
+        animate: animate,
         curve: _arrivalCurve,
       );
     }
 
-    _syncWindowEnd(controller.latestTime, animate: anyArrival);
+    _syncWindowEnd(latestTime, arrived: anyArrival, animate: animate);
     _syncAxis(dataMin: dataMin, dataMax: dataMax, tickCount: tickCount, animate: animate);
   }
 
-  void _syncWindowEnd(DateTime? latestTime, {required bool animate}) {
+  /// Forgets what the scene shows, so the next [sync] shows the readings
+  /// of a different controller in place: they did not just arrive.
+  void reset() {
+    _motions.clear();
+    _windowEnd = null;
+    _axisHasData = false;
+  }
+
+  void _syncWindowEnd(DateTime? latestTime, {required bool arrived, required bool animate}) {
     if (latestTime == null) {
       _windowEnd = null;
 
@@ -213,11 +241,13 @@ class YgLiveChartScene {
     final _YgLiveChartAnimatedValue? windowEnd = _windowEnd;
     if (windowEnd == null) {
       _windowEnd = _YgLiveChartAnimatedValue(target);
-    } else if (animate) {
+    } else if (arrived) {
       windowEnd.animateTo(target, now: now, duration: arrivalDuration, curve: _arrivalCurve);
-    } else {
+    } else if (!animate || windowEnd.target != target) {
       windowEnd.jumpTo(target);
     }
+    // Otherwise the window is already on its way to the target, and a
+    // sync without changes does not cut that short.
   }
 
   /// Retargets the value axis to a zero-anchored range of round steps that
@@ -262,7 +292,8 @@ class YgLiveChartScene {
     final bool animateRange = animate && changed && _axisHasData && hasData;
     _axisHasData = hasData;
 
-    if (!changed) {
+    // Without animations a range still on its way gets there right away.
+    if (!changed && animate) {
       return;
     }
 
@@ -333,25 +364,38 @@ class _YgLiveChartSeriesMotion {
     pingStart = null;
   }
 
+  /// Moves the head to the newest reading: travelling there when it
+  /// [arrived], in place otherwise.
+  ///
+  /// A head already on its way to the same place keeps going, unless
+  /// [animate] is false: then nothing moves or pings any more.
   void moveHeadTo({
     required double timeMilliseconds,
     required double value,
     required Duration now,
+    required bool arrived,
     required bool animate,
     required Curve curve,
   }) {
     final _YgLiveChartAnimatedValue? currentTime = time;
     final _YgLiveChartAnimatedValue? currentValue = this.value;
 
-    if (animate) {
+    if (!animate) {
+      pingStart = null;
+    } else if (arrived) {
       pingStart = now;
     }
 
-    // The first reading (or the first one after a gap) has no previous
-    // position to travel from, so the head appears in place.
-    if (!animate || currentTime == null || currentValue == null) {
-      time = _YgLiveChartAnimatedValue(timeMilliseconds);
-      this.value = _YgLiveChartAnimatedValue(value);
+    // A reading that did not just arrive is shown in place, and so is the
+    // first reading (or the first one after a gap), which has no previous
+    // position to travel from. A head already on its way there keeps
+    // going.
+    if (!arrived || currentTime == null || currentValue == null) {
+      final bool onItsWay = currentTime?.target == timeMilliseconds && currentValue?.target == value;
+      if (!animate || !onItsWay) {
+        time = _YgLiveChartAnimatedValue(timeMilliseconds);
+        this.value = _YgLiveChartAnimatedValue(value);
+      }
 
       return;
     }
