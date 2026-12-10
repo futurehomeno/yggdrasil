@@ -15,7 +15,9 @@ import 'package:yggdrasil/src/components/yg_live_chart/models/_models.dart';
 /// - Readings that slid out of the window are dropped, so the caller never
 ///   has to remove the oldest one. One reading at or before the start of
 ///   the window is kept per series, so the line still reaches the left edge
-///   of the chart.
+///   of the chart. A reading arriving through [add] drops nothing the chart
+///   still shows on its way to it: the readings of the window it slides
+///   from are dropped with the next reading.
 /// - A reading added through [add] is announced to the chart, which marks
 ///   it with a ping at the end of the line.
 class YgLiveChartController extends ChangeNotifier {
@@ -152,24 +154,29 @@ class YgLiveChartController extends ChangeNotifier {
       return;
     }
 
+    // The chart slides to the new reading from the window it shows now,
+    // so what that window shows stays until the next reading.
+    final DateTime? previousLatestTime = latestTime;
+
     points.add(point);
     _arrivalsPerSeries[seriesId] = arrivalsOf(seriesId) + 1;
 
-    _trimToWindow();
+    _trimToWindow(endingAt: previousLatestTime);
     notifyListeners();
   }
 
-  /// Drops the readings that slid out of the window.
+  /// Drops the readings that slid out of the window ending at [endingAt],
+  /// by default the window the chart shows.
   ///
   /// Per series one reading at or before the start of the window stays, so
   /// the line is still drawn up to the left edge of the chart.
-  void _trimToWindow() {
-    final DateTime? latest = latestTime;
-    if (latest == null) {
+  void _trimToWindow({DateTime? endingAt}) {
+    final DateTime? windowEnd = endingAt ?? latestTime;
+    if (windowEnd == null) {
       return;
     }
 
-    final DateTime windowStart = latest.subtract(_window);
+    final DateTime windowStart = windowEnd.subtract(_window);
     for (final List<YgLiveChartPoint> points in _pointsPerSeries.values) {
       int firstKept = 0;
       while (firstKept + 1 < points.length && !points[firstKept + 1].time.isAfter(windowStart)) {

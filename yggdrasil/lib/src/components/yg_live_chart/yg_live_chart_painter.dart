@@ -536,11 +536,21 @@ class YgLiveChartPainter extends CustomPainter {
     final DateTime midnight = DateTime(start.year, start.month, start.day);
     final int stepsSinceMidnight = (start.difference(midnight).inMilliseconds / step.inMilliseconds).ceil();
 
+    double? previousRight;
     for (DateTime tick = midnight.add(step * stepsSinceMidnight); !tick.isAfter(end); tick = tick.add(step)) {
       final TextPainter labelPainter = _layoutText(timeLabelBuilder(tick));
       final double left = xOf(tick.millisecondsSinceEpoch.toDouble()) - labelPainter.width / 2.0;
-      if (left < 0.0 || left + labelPainter.width > plotRect.right) {
-        // A label that does not fully fit is left out instead of clipped.
+      if (left < plotRect.left || left + labelPainter.width > plotRect.right) {
+        // A label that does not fully fit under the plot is left out
+        // instead of clipped.
+        continue;
+      }
+
+      // The step only keeps labels as wide as the ones at the ends of the
+      // window apart. A custom label that is wider, for example the name of
+      // a longer weekday, is left out where it would run into the one
+      // before it.
+      if (previousRight != null && left < previousRight + _timeLabelSpacing / 2.0) {
         continue;
       }
 
@@ -548,6 +558,7 @@ class YgLiveChartPainter extends CustomPainter {
         canvas,
         Offset(left, plotRect.bottom + (YgChartPainter.xLabelRowHeight - labelPainter.height) / 2.0),
       );
+      previousRight = left + labelPainter.width;
     }
   }
 

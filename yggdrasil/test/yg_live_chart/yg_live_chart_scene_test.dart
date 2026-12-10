@@ -198,6 +198,27 @@ void main() {
       expect(scene.axisMax, 7.5);
     });
 
+    test('after a reset the axis is no longer on its way to the range of the readings before', () {
+      final YgLiveChartScene scene = YgLiveChartScene();
+      final YgLiveChartController controller = buildController();
+      sync(scene, controller);
+      controller.add(power, pointAt(87, 7.0));
+      sync(scene, controller);
+      scene.now = YgLiveChartScene.axisDuration ~/ 2;
+      expect(scene.axisProgress, lessThan(1.0));
+
+      // The other controller needs the same range, so the axis target
+      // does not change.
+      final YgLiveChartController other = buildController()..add(power, pointAt(87, 7.0));
+      scene.reset();
+      sync(scene, other);
+
+      expect(scene.isAnimating, isFalse);
+      expect(scene.axisMax, 7.5);
+      expect(scene.axisProgress, 1.0);
+      expect(scene.previousAxisMax, 7.5);
+    });
+
     test('nothing moves or pings when animations are disabled', () {
       final YgLiveChartScene scene = YgLiveChartScene();
       final YgLiveChartController controller = buildController();

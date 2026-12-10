@@ -83,6 +83,33 @@ void main() {
     return <Invocation>[for (final RecordedInvocation call in canvas.invocations) call.invocation];
   }
 
+  /// The text the chart currently draws, as the area each label takes on
+  /// the canvas.
+  List<Rect> textAreasOf(WidgetTester tester) {
+    return <Rect>[
+      for (final Invocation call in paintCallsOf(tester))
+        if (call.memberName == #drawParagraph)
+          if (call.positionalArguments[0] case final Paragraph paragraph)
+            (call.positionalArguments[1] as Offset) & Size(paragraph.longestLine, paragraph.height),
+    ];
+  }
+
+  /// The labels of the time axis, the text on the bottom row of the chart,
+  /// from left to right.
+  List<Rect> timeLabelsOf(WidgetTester tester) {
+    final List<Rect> texts = textAreasOf(tester);
+    final double labelRowTop = texts.map((Rect text) => text.top).reduce(math.max);
+
+    return texts.where((Rect text) => text.top == labelRowTop).toList()
+      ..sort((Rect a, Rect b) => a.left.compareTo(b.left));
+  }
+
+  void expectNoOverlap(List<Rect> labels) {
+    for (int i = 1; i < labels.length; i++) {
+      expect(labels[i].left, greaterThanOrEqualTo(labels[i - 1].right), reason: 'label $i runs into the one before');
+    }
+  }
+
   testWidgets('renders the history at rest', (WidgetTester tester) async {
     final YgLiveChartController controller = buildController();
 
@@ -239,22 +266,51 @@ void main() {
       ),
     );
 
-    // The time labels are the paragraphs on the bottom row of the chart.
-    final List<(Offset, double)> paragraphs = <(Offset, double)>[
-      for (final Invocation call in paintCallsOf(tester))
-        if (call.memberName == #drawParagraph)
-          (call.positionalArguments[1] as Offset, (call.positionalArguments[0] as Paragraph).longestLine),
-    ];
-    final double labelRowTop = paragraphs.map(((Offset, double) paragraph) => paragraph.$1.dy).reduce(math.max);
-    final List<(Offset, double)> timeLabels =
-        paragraphs.where(((Offset, double) paragraph) => paragraph.$1.dy == labelRowTop).toList()
-          ..sort(((Offset, double) a, (Offset, double) b) => a.$1.dx.compareTo(b.$1.dx));
+    final List<Rect> timeLabels = timeLabelsOf(tester);
 
     expect(timeLabels.length, greaterThan(1));
-    for (int i = 1; i < timeLabels.length; i++) {
-      final (Offset previousOffset, double previousWidth) = timeLabels[i - 1];
-      expect(timeLabels[i].$1.dx, greaterThanOrEqualTo(previousOffset.dx + previousWidth));
-    }
+    expectNoOverlap(timeLabels);
+  });
+
+  testWidgets('leaves out a custom time label wider than the others where it would overlap', (
+    WidgetTester tester,
+  ) async {
+    final YgLiveChartController controller = buildController();
+
+    // The labels at the ends of the window, which pick the step, are
+    // narrow; the one of the second minute is far wider.
+    await pumpChart(
+      tester,
+      YgLiveChart(
+        controller: controller,
+        series: const <YgLiveChartSeries>[powerSeries],
+        timeLabelBuilder: (DateTime time) {
+          return time.minute == 2 ? 'minute two, labelled at length' : '${time.minute}';
+        },
+      ),
+    );
+
+    final List<Rect> timeLabels = timeLabelsOf(tester);
+
+    expect(timeLabels.length, greaterThan(1));
+    expectNoOverlap(timeLabels);
+  });
+
+  testWidgets('keeps the time labels under the plot, clear of the value labels', (WidgetTester tester) async {
+    // The window starts on a full minute, right at the left edge of the
+    // plot, so a label centred on it would reach into the value labels.
+    final YgLiveChartController controller = buildController();
+
+    await pumpChart(tester, YgLiveChart(controller: controller, series: const <YgLiveChartSeries>[powerSeries]));
+
+    final List<Rect> timeLabels = timeLabelsOf(tester);
+    final double valueLabelsRight = textAreasOf(tester)
+        .where((Rect text) => !timeLabels.contains(text))
+        .map((Rect text) => text.right)
+        .reduce(math.max);
+
+    expect(timeLabels, isNotEmpty);
+    expect(timeLabels.first.left, greaterThan(valueLabelsRight));
   });
 
   testWidgets('follows a replaced controller', (WidgetTester tester) async {
@@ -625,6 +681,29 @@ void main() {
       expect(scrubs.single!.time, start.add(const Duration(seconds: 180)));
       expect(scrubs.single!.values, <String, double>{power: 1.6});
       expect(painterOf(tester).scrubWindowFraction, closeTo(0.6, 0.000001));
+
+      await gesture.up();
+    });
+
+    testWidgets('a press before a series that starts with a gap points at its first value', (
+      WidgetTester tester,
+    ) async {
+      // The meter was offline until the third minute.
+      final YgLiveChartController controller = YgLiveChartController(window: const Duration(minutes: 5))
+        ..setHistory(power, <YgLiveChartPoint>[
+          pointAt(0, double.nan),
+          pointAt(180, 1.6),
+          pointAt(240, 1.8),
+          pointAt(300, 2.0),
+        ]);
+      addTearDown(controller.dispose);
+      final List<YgLiveChartScrub?> scrubs = <YgLiveChartScrub?>[];
+      await pumpChart(tester, buildScrubChart(controller, scrubs));
+
+      final TestGesture gesture = await holdAt(tester, 0.15);
+
+      expect(scrubs.single!.time, start.add(const Duration(seconds: 180)));
+      expect(scrubs.single!.values, <String, double>{power: 1.6});
 
       await gesture.up();
     });

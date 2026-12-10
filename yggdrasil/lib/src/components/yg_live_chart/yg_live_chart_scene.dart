@@ -228,6 +228,14 @@ class YgLiveChartScene {
     _motions.clear();
     _windowEnd = null;
     _axisHasData = false;
+
+    // Nor is the axis still on its way to the range of the readings
+    // before.
+    _axisMin.jumpTo(_axisMin.target);
+    _axisMax.jumpTo(_axisMax.target);
+    _previousAxisMin = _axisMin.target;
+    _previousAxisMax = _axisMax.target;
+    _previousAxisPrecision = _axisPrecision;
   }
 
   void _syncWindowEnd(DateTime? latestTime, {required bool arrived, required bool animate}) {

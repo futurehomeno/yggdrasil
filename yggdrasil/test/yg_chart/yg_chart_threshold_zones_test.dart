@@ -74,6 +74,22 @@ void main() {
           isFalse,
         );
       });
+
+      test('rejects a NaN threshold, alone or among others', () {
+        expect(
+          YgChartThresholdZones.areAscending(const <YgChartThreshold>[
+            YgChartThreshold(value: double.nan, color: amber),
+          ]),
+          isFalse,
+        );
+        expect(
+          YgChartThresholdZones.areAscending(const <YgChartThreshold>[
+            YgChartThreshold(value: 7.0, color: amber),
+            YgChartThreshold(value: double.nan, color: orange),
+          ]),
+          isFalse,
+        );
+      });
     });
 
     group('paint', () {

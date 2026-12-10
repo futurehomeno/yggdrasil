@@ -377,7 +377,12 @@ class _YgLiveChartState extends State<YgLiveChart> with SingleTickerProviderStat
     final DateTime? latest = controller.latestTime;
     DateTime? earliest;
     for (final YgLiveChartSeries series in widget.series) {
-      final DateTime? first = controller.pointsOf(series.id).firstOrNull?.time;
+      // A series starting with a gap has no line before its first value.
+      final DateTime? first = controller
+          .pointsOf(series.id)
+          .where((YgLiveChartPoint point) => !point.value.isNaN)
+          .firstOrNull
+          ?.time;
       if (first != null && (earliest == null || first.isBefore(earliest))) {
         earliest = first;
       }

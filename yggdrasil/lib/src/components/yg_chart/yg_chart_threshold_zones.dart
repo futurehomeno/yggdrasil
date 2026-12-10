@@ -18,9 +18,12 @@ class YgChartThresholdZones {
 
   /// Whether [thresholds] are ordered by strictly ascending value, which
   /// both the painting and [colorAt] rely on.
+  ///
+  /// NaN is never in order: no zone can start at it.
   static bool areAscending(List<YgChartThreshold> thresholds) {
-    for (int i = 1; i < thresholds.length; i++) {
-      if (thresholds[i].value <= thresholds[i - 1].value) {
+    for (int i = 0; i < thresholds.length; i++) {
+      final double value = thresholds[i].value;
+      if (value.isNaN || (i > 0 && value <= thresholds[i - 1].value)) {
         return false;
       }
     }

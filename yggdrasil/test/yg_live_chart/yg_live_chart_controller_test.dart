@@ -60,24 +60,39 @@ void main() {
 
     test('drops readings that slid out of the window, keeping one before its start', () {
       final YgLiveChartController controller = YgLiveChartController(window: const Duration(minutes: 10));
+
+      // The window is 3..13: minute 2 stays so the line still reaches the
+      // left edge, minute 0 is gone.
       controller.setHistory(power, <YgLiveChartPoint>[
         for (int minute = 0; minute <= 10; minute += 2) pointAt(minute),
+        pointAt(13),
       ]);
-
-      // The window is now 3..13: minute 2 stays so the line still reaches
-      // the left edge, minute 0 is gone.
-      controller.add(power, pointAt(13));
 
       expect(minutesOf(controller, power), <int>[2, 4, 6, 8, 10, 13]);
     });
 
     test('a reading exactly at the start of the window is the one kept', () {
       final YgLiveChartController controller = YgLiveChartController(window: const Duration(minutes: 10));
-      controller.setHistory(power, <YgLiveChartPoint>[pointAt(0), pointAt(2), pointAt(4)]);
 
-      controller.add(power, pointAt(12));
+      controller.setHistory(power, <YgLiveChartPoint>[pointAt(0), pointAt(2), pointAt(4), pointAt(12)]);
 
       expect(minutesOf(controller, power), <int>[2, 4, 12]);
+    });
+
+    test('an arriving reading keeps the window the chart slides from until the next one', () {
+      final YgLiveChartController controller = YgLiveChartController(window: const Duration(minutes: 10));
+      controller.setHistory(power, <YgLiveChartPoint>[
+        for (int minute = 0; minute <= 10; minute += 2) pointAt(minute),
+      ]);
+
+      // The chart slides from 0..10 to 3..13, so minute 0 is still shown
+      // on the way.
+      controller.add(power, pointAt(13));
+      expect(minutesOf(controller, power), <int>[0, 2, 4, 6, 8, 10, 13]);
+
+      // The next reading slides the chart on from 3..13, past minute 0.
+      controller.add(power, pointAt(14));
+      expect(minutesOf(controller, power), <int>[2, 4, 6, 8, 10, 13, 14]);
     });
 
     test('shortening the window drops what no longer fits', () {
@@ -133,13 +148,14 @@ void main() {
       controller.setHistory(production, <YgLiveChartPoint>[pointAt(0), pointAt(5), pointAt(10)]);
 
       controller.add(production, pointAt(18));
+      controller.add(production, pointAt(19));
 
-      expect(controller.latestTime, start.add(const Duration(minutes: 18)));
-      // The window is now 8..18 for both series.
+      expect(controller.latestTime, start.add(const Duration(minutes: 19)));
+      // The chart slides on from 8..18, the same window for both series.
       expect(minutesOf(controller, power), <int>[5, 10]);
-      expect(minutesOf(controller, production), <int>[5, 10, 18]);
+      expect(minutesOf(controller, production), <int>[5, 10, 18, 19]);
       expect(controller.arrivalsOf(power), 0);
-      expect(controller.arrivalsOf(production), 1);
+      expect(controller.arrivalsOf(production), 2);
     });
 
     test('valueAt reads the value off the line between two readings', () {
