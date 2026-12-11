@@ -92,6 +92,33 @@ class _StackedBarScreenState extends State<StackedBarScreen> {
               ),
             ),
             YgSection(
+              title: 'The parts of a whole, set apart',
+              subtitle: 'The last part is 0.4 % of the whole: too small to be seen, so it is drawn wider.',
+              child: YgStackedBar(
+                max: 100.0,
+                variant: YgStackedBarVariant.separated,
+                segments: <YgStackedBarSegment>[
+                  YgStackedBarSegment(value: 43.8, color: colors.iconHighlight),
+                  YgStackedBarSegment(value: 27.3, color: colors.iconWarning),
+                  YgStackedBarSegment(value: 15.1, color: colors.iconSuccess),
+                  YgStackedBarSegment(value: 13.4, color: colors.iconWeak),
+                  YgStackedBarSegment(value: 0.4, color: colors.iconCritical),
+                ],
+              ),
+            ),
+            YgSection(
+              title: 'Set apart, with the rest of the track',
+              child: YgStackedBar(
+                max: 100.0,
+                variant: YgStackedBarVariant.separated,
+                segments: <YgStackedBarSegment>[
+                  YgStackedBarSegment(value: 35.0, color: colors.iconHighlight),
+                  YgStackedBarSegment(value: 20.0, color: colors.iconWarning),
+                  YgStackedBarSegment(value: 10.0, color: colors.iconCritical),
+                ],
+              ),
+            ),
+            YgSection(
               title: 'Several markers, with a color of their own',
               child: YgStackedBar(
                 max: 100.0,

@@ -24,7 +24,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.byType(YgStackedBar), findsNWidgets(4));
+    expect(find.byType(YgStackedBar), findsNWidgets(6));
     expect(find.text('1.9 kWh used, 35 min left'), findsOneWidget);
 
     final YgStackedBar hourBar = tester.widget<YgStackedBar>(find.byType(YgStackedBar).first);
