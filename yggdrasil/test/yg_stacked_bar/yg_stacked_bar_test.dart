@@ -594,5 +594,258 @@ void main() {
         expect(tester.takeException(), isNull);
       });
     });
+
+    group('separated', () {
+      const double gap = YgStackedBarPainter.separatedSegmentGap;
+      const double minWidth = YgStackedBarPainter.separatedMinSegmentWidth;
+
+      /// Rounding of the widths the segments share the bar in.
+      const double precision = 0.000001;
+
+      /// The stretches of the bar drawn in [color], from the left.
+      List<Rect> rectsIn(WidgetTester tester, Color color) {
+        return <Rect>[
+          for (final (Rect rect, Color rectColor) in rectsOf(tester))
+            if (rectColor == color) rect,
+        ];
+      }
+
+      Color trackColorOf(WidgetTester tester) => Color(colorsOf(tester).backgroundWeak.toARGB32());
+
+      testWidgets('follows its segments directly unless asked to set them apart', (WidgetTester tester) async {
+        await pumpBar(
+          tester,
+          const YgStackedBar(max: 100.0, segments: <YgStackedBarSegment>[used, forecast]),
+        );
+
+        expect(tester.widget<YgStackedBar>(find.byType(YgStackedBar)).variant, YgStackedBarVariant.continuous);
+        expect(painterOf(tester).segmentGap, 0.0);
+        expect(painterOf(tester).minSegmentWidth, 0.0);
+      });
+
+      testWidgets('sets the segments apart and draws nothing in between', (WidgetTester tester) async {
+        await pumpBar(
+          tester,
+          const YgStackedBar(
+            max: 100.0,
+            variant: YgStackedBarVariant.separated,
+            segments: <YgStackedBarSegment>[
+              YgStackedBarSegment(value: 50.0, color: usedColor),
+              YgStackedBarSegment(value: 30.0, color: forecastColor),
+              YgStackedBarSegment(value: 20.0, color: markerColor),
+            ],
+          ),
+        );
+
+        // The two gaps are taken from all segments alike: they share the
+        // 196 pixels left of the bar, and still fill it to its end.
+        final List<(Rect, Color)> rects = rectsOf(tester);
+
+        expect(rects, hasLength(3));
+        expect(rects[0].$2, usedColor);
+        expect(rects[0].$1.left, 0.0);
+        expect(rects[0].$1.right, closeTo(98.0, precision));
+        expect(rects[1].$2, forecastColor);
+        expect(rects[1].$1.left, closeTo(98.0 + gap, precision));
+        expect(rects[1].$1.right, closeTo(158.8, precision));
+        expect(rects[2].$2, markerColor);
+        expect(rects[2].$1.left, closeTo(158.8 + gap, precision));
+        expect(rects[2].$1.right, barWidth);
+
+        // Nothing of the track is drawn, also not below the gaps.
+        expect(rectsIn(tester, trackColorOf(tester)), isEmpty);
+      });
+
+      testWidgets('sets the rest of the track apart from the last segment', (WidgetTester tester) async {
+        await pumpBar(
+          tester,
+          const YgStackedBar(
+            max: 100.0,
+            variant: YgStackedBarVariant.separated,
+            segments: <YgStackedBarSegment>[used, forecast],
+          ),
+        );
+
+        final Rect usedRect = rectsIn(tester, usedColor).single;
+        final Rect forecastRect = rectsIn(tester, forecastColor).single;
+        final Rect track = rectsIn(tester, trackColorOf(tester)).single;
+
+        expect(usedRect.left, 0.0);
+        expect(usedRect.right, closeTo(78.4, precision));
+        expect(forecastRect.left, closeTo(78.4 + gap, precision));
+        expect(forecastRect.right, closeTo(149.0, precision));
+        expect(track.left, closeTo(149.0 + gap, precision));
+        expect(track.right, barWidth);
+      });
+
+      testWidgets('draws no segment narrower than the minimum, at the cost of the wider ones', (
+        WidgetTester tester,
+      ) async {
+        await pumpBar(
+          tester,
+          const YgStackedBar(
+            max: 100.0,
+            variant: YgStackedBarVariant.separated,
+            segments: <YgStackedBarSegment>[
+              YgStackedBarSegment(value: 96.0, color: usedColor),
+              YgStackedBarSegment(value: 3.5, color: forecastColor),
+              // Half a percent: less than a pixel of the bar.
+              YgStackedBarSegment(value: 0.5, color: markerColor),
+            ],
+          ),
+        );
+
+        final Rect large = rectsIn(tester, usedColor).single;
+        final Rect small = rectsIn(tester, forecastColor).single;
+        final Rect tiny = rectsIn(tester, markerColor).single;
+
+        expect(tiny.width, closeTo(minWidth, precision));
+        expect(tiny.right, barWidth);
+
+        // Both wider segments gave some of their width, the widest most.
+        expect(small.width, lessThan(6.86));
+        expect(small.width, greaterThan(minWidth));
+        expect(188.16 - large.width, greaterThan(6.86 - small.width));
+
+        // The segments together are as long as before, gaps included.
+        expect(large.left, 0.0);
+        expect(small.left, closeTo(large.right + gap, precision));
+        expect(tiny.left, closeTo(small.right + gap, precision));
+      });
+
+      testWidgets('keeps no gap for a segment without a value', (WidgetTester tester) async {
+        await pumpBar(
+          tester,
+          const YgStackedBar(
+            max: 100.0,
+            variant: YgStackedBarVariant.separated,
+            segments: <YgStackedBarSegment>[
+              YgStackedBarSegment(value: 60.0, color: usedColor),
+              YgStackedBarSegment(value: 0.0, color: forecastColor),
+              YgStackedBarSegment(value: 40.0, color: markerColor),
+            ],
+          ),
+        );
+
+        expect(rectsIn(tester, forecastColor), isEmpty);
+        expect(rectsIn(tester, usedColor).single.right, closeTo(118.8, precision));
+        expect(rectsIn(tester, markerColor).single.left, closeTo(118.8 + gap, precision));
+        expect(rectsIn(tester, markerColor).single.right, barWidth);
+      });
+
+      testWidgets('fills the bar with segments that add up to max but for a rounding error', (
+        WidgetTester tester,
+      ) async {
+        await pumpBar(
+          tester,
+          const YgStackedBar(
+            max: 100.0,
+            variant: YgStackedBarVariant.separated,
+            segments: <YgStackedBarSegment>[
+              YgStackedBarSegment(value: 33.3, color: usedColor),
+              YgStackedBarSegment(value: 33.3, color: forecastColor),
+              YgStackedBarSegment(value: 33.3, color: markerColor),
+            ],
+          ),
+        );
+
+        // The tenth that is missing would be a fifth of a pixel of track
+        // behind a gap of two: it is left out.
+        expect(rectsIn(tester, trackColorOf(tester)), isEmpty);
+        expect(rectsIn(tester, markerColor).single.right, barWidth);
+      });
+
+      testWidgets('shows the track alone without segments', (WidgetTester tester) async {
+        await pumpBar(
+          tester,
+          const YgStackedBar(
+            max: 100.0,
+            variant: YgStackedBarVariant.separated,
+            segments: <YgStackedBarSegment>[YgStackedBarSegment(value: 0.0, color: usedColor)],
+          ),
+        );
+
+        expect(rectsOf(tester), <(Rect, Color)>[
+          (const Rect.fromLTWH(0.0, 0.0, barWidth, 12.0), trackColorOf(tester)),
+        ]);
+      });
+
+      testWidgets('marks a point at the end of a segment where the segment was moved to', (
+        WidgetTester tester,
+      ) async {
+        await pumpBar(
+          tester,
+          const YgStackedBar(
+            max: 100.0,
+            variant: YgStackedBarVariant.separated,
+            segments: <YgStackedBarSegment>[
+              YgStackedBarSegment(value: 50.0, color: usedColor),
+              YgStackedBarSegment(value: 30.0, color: forecastColor),
+            ],
+            markers: <YgStackedBarMarker>[
+              YgStackedBarMarker(value: 50.0),
+              YgStackedBarMarker(value: 65.0),
+              YgStackedBarMarker(value: 90.0),
+            ],
+          ),
+        );
+
+        final Rect first = rectsIn(tester, usedColor).single;
+        final Rect second = rectsIn(tester, forecastColor).single;
+        final Rect track = rectsIn(tester, trackColorOf(tester)).single;
+        final List<double> positions = <double>[for (final (Rect line, _) in markerLinesOf(tester)) line.center.dx];
+
+        // At the end of the first segment, halfway the second one, and
+        // halfway the rest of the track. The path of a line keeps its
+        // points less precise than the bar is laid out.
+        const double pathPrecision = 0.001;
+        expect(positions[0], closeTo(first.right, pathPrecision));
+        expect(positions[1], closeTo(second.center.dx, pathPrecision));
+        expect(positions[2], closeTo(track.center.dx, pathPrecision));
+      });
+
+      testWidgets('marks a new value at the end of the segment as it is drawn', (WidgetTester tester) async {
+        YgStackedBar bar({required double value, required int pingId}) {
+          return YgStackedBar(
+            max: 100.0,
+            variant: YgStackedBarVariant.separated,
+            segments: <YgStackedBarSegment>[
+              YgStackedBarSegment(value: value, color: usedColor, pingId: pingId),
+              forecast,
+            ],
+          );
+        }
+
+        await pumpBar(tester, bar(value: 40.0, pingId: 1));
+
+        await pumpBar(tester, bar(value: 45.0, pingId: 2), settle: false);
+        await tester.pump();
+        await tester.pump(pingStep);
+
+        final Offset center = ringsOf(tester).single.$1;
+
+        expect(center.dx, closeTo(rectsIn(tester, usedColor).single.right, precision));
+        expect(center.dy, 14.0);
+      });
+
+      testWidgets('repaints when its segments are set apart or joined', (WidgetTester tester) async {
+        await pumpBar(
+          tester,
+          const YgStackedBar(max: 100.0, segments: <YgStackedBarSegment>[used, forecast]),
+        );
+        final YgStackedBarPainter painter = painterOf(tester);
+
+        await pumpBar(
+          tester,
+          const YgStackedBar(
+            max: 100.0,
+            variant: YgStackedBarVariant.separated,
+            segments: <YgStackedBarSegment>[used, forecast],
+          ),
+        );
+
+        expect(painterOf(tester).shouldRepaint(painter), isTrue);
+      });
+    });
   });
 }

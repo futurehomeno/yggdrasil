@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:yggdrasil/src/components/yg_stacked_bar/enums/_enums.dart';
 import 'package:yggdrasil/src/components/yg_stacked_bar/models/_models.dart';
 import 'package:yggdrasil/src/components/yg_stacked_bar/yg_stacked_bar_painter.dart';
 import 'package:yggdrasil/src/components/yg_stacked_bar/yg_stacked_bar_pings.dart';
@@ -23,6 +24,9 @@ import 'package:yggdrasil/src/utils/_utils.dart';
 ///   bar as far as a marker does, and the bar keeps that room free.
 /// - The bar gives no meaning to its values: the colors of the segments
 ///   are the caller's, also when they pass a marker.
+/// - With [YgStackedBarVariant.separated] the bar shows the parts of a
+///   whole: its segments are set apart by a gap, and a part too small to
+///   be seen is drawn a little wider than it is.
 /// - It fills the available width.
 class YgStackedBar extends StatefulWidget with StatefulWidgetDebugMixin {
   const YgStackedBar({
@@ -30,6 +34,7 @@ class YgStackedBar extends StatefulWidget with StatefulWidgetDebugMixin {
     required this.segments,
     required this.max,
     this.markers = const <YgStackedBarMarker>[],
+    this.variant = YgStackedBarVariant.continuous,
   });
 
   /// The values shown on the bar, from its left end on.
@@ -51,6 +56,19 @@ class YgStackedBar extends StatefulWidget with StatefulWidgetDebugMixin {
 
   /// The points marked on the bar with a dotted vertical line.
   final List<YgStackedBarMarker> markers;
+
+  /// How the segments are set next to each other.
+  ///
+  /// [YgStackedBarVariant.continuous], the default, draws every segment
+  /// exactly as wide as its share of [max], directly after the one before
+  /// it.
+  ///
+  /// [YgStackedBarVariant.separated] keeps a gap between the segments, and
+  /// between the last of them and the rest of the track, through which
+  /// whatever lies behind the bar shows. A segment with a value is never
+  /// narrower than a few pixels then: the room it needs is taken from the
+  /// wider segments. Segments that add up to [max] still fill the bar.
+  final YgStackedBarVariant variant;
 
   @override
   State<YgStackedBar> createState() => _YgStackedBarState();
@@ -132,6 +150,20 @@ class _YgStackedBarState extends State<YgStackedBar> with SingleTickerProviderSt
 
     final YgColor colors = context.tokens.colors;
 
+    final double segmentGap;
+    final double minSegmentWidth;
+    switch (widget.variant) {
+      case YgStackedBarVariant.continuous:
+        segmentGap = 0.0;
+        minSegmentWidth = 0.0;
+        break;
+
+      case YgStackedBarVariant.separated:
+        segmentGap = YgStackedBarPainter.separatedSegmentGap;
+        minSegmentWidth = YgStackedBarPainter.separatedMinSegmentWidth;
+        break;
+    }
+
     return SizedBox(
       height: YgStackedBarPainter.heightOf(
         hasMarkers: widget.markers.isNotEmpty,
@@ -148,6 +180,8 @@ class _YgStackedBarState extends State<YgStackedBar> with SingleTickerProviderSt
             borderRadius: context.tokens.radii.xxl,
             trackColor: colors.backgroundWeak,
             markerColor: colors.iconDefault,
+            segmentGap: segmentGap,
+            minSegmentWidth: minSegmentWidth,
           ),
         ),
       ),
