@@ -33,8 +33,9 @@ void main() {
         YgStackedBarSpan(80.0, 150.0),
       ]);
       expect(layout.track, const YgStackedBarSpan(0.0, 200.0));
+      expect(layout.xOf(-10.0), 0.0);
       expect(layout.xOf(87.5), 175.0);
-      expect(layout.xOf(250.0), 500.0);
+      expect(layout.xOf(250.0), 200.0);
     });
 
     test('leaves the segments as they are when none is below the minimum width', () {
@@ -118,7 +119,8 @@ void main() {
         minSegmentWidth: 4.0,
       );
 
-      // Two segments of three pixels and their two gaps: nothing is left.
+      // Two segments of three pixels, the gap between them and the gap
+      // kept before the rest of the track: no room is left for the rest.
       expect(widthsOf(layout), <Matcher>[closeTo(3.0, precision), closeTo(3.0, precision)]);
       expect(layout.track, isNull);
       expect(layout.xOf(50.0), 10.0);

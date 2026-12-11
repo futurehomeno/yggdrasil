@@ -68,8 +68,8 @@ class YgStackedBarLayout {
         track: YgStackedBarSpan(0.0, math.max(width, 0.0)),
         max: max,
         width: width,
-        starts: const <double>[],
-        ends: const <double>[],
+        starts: List<double>.filled(segments.length, 0.0),
+        ends: List<double>.filled(segments.length, 0.0),
         restStart: 0.0,
         isLinear: true,
       );
@@ -211,7 +211,8 @@ class YgStackedBarLayout {
   final double _max;
   final double _width;
 
-  /// Where the segments start and end on the scale of the bar.
+  /// Where the segments start and end on the scale of the bar, by their
+  /// place in the list of segments like [spans].
   final List<double> _starts;
   final List<double> _ends;
 
@@ -221,18 +222,20 @@ class YgStackedBarLayout {
   /// Whether every value lies at its share of the width.
   final bool _isLinear;
 
-  /// Where [value] lies on the bar.
+  /// Where [value] lies on the bar, from zero to its width.
   ///
   /// A value within a segment lies as far into the drawn segment as it is
   /// into its values, so a point marked at the end of a segment is at the
-  /// end of the segment also when gaps or the minimum width moved it.
+  /// end of the segment also when gaps or the minimum width moved it. A
+  /// value below zero lies at the left end of the bar, one past the
+  /// maximum at its right end.
   double xOf(double value) {
     if (_max <= 0.0 || _width <= 0.0) {
       return 0.0;
     }
 
     if (_isLinear) {
-      return value / _max * _width;
+      return (value / _max * _width).clamp(0.0, _width);
     }
 
     if (value <= 0.0) {
